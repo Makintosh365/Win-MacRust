@@ -1,0 +1,13 @@
+/target/
+/dist/
+/.env
+/.env.*
+/CLAUDE.md
+/.claude/
+/.codex/
+*.pdb
+*.dmp
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
