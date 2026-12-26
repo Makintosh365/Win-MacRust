@@ -306,13 +306,16 @@ pub mod tests {
         const LEVEL: &str = "ORCHARD_TEST_STATION";
         match std::env::var(LEVEL).as_deref() {
             Err(_) => {
-                let number = unsafe { GetClipboardSequenceNumber() }.to_string();
-                let out = std::process::Command::new(std::env::current_exe().unwrap()).args([name, "--exact", "--nocapture"]).env(LEVEL, "make").env("ORCHARD_TEST_NUMBER", number).output().unwrap();
+                let out = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args([name, "--exact", "--nocapture"])
+                    .env(LEVEL, "make")
+                    .env("ORCHARD_PARENT_STATION", station_name())
+                    .output().unwrap();
                 assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
             }
             Ok("make") => make_a_station(LEVEL, name),
             Ok(_) => {
-                station_name();
+                assert_private_station();
                 what();
             }
         }
@@ -326,8 +329,16 @@ pub mod tests {
         // This process has only this one test, so nobody else is moved along with it.
         unsafe { std::env::set_var(level, "use") };
         unsafe {
-            let station = CreateWindowStationW(None, 0, 0x37f, None).unwrap();
+            // An unnamed station is derived from the logon ID. In a runner service it can
+            // alias the parent's station. A named, create-only station avoids sharing it.
+            let station = if interactive() {
+                CreateWindowStationW(None, 0, 0x37f, None)
+            } else {
+                let unique = HSTRING::from(format!("OrchardTest-{}", std::process::id()));
+                CreateWindowStationW(&unique, 1, 0x37f, None)
+            }.unwrap();
             SetProcessWindowStation(station).unwrap();
+            assert_private_station();
             let desktop = CreateDesktopW(w!("orchard"), None, None, DESKTOP_CONTROL_FLAGS(0), 0x1ff, None).unwrap();
             let mut place: Vec<u16> = format!("{}\\orchard\0", station_name()).encode_utf16().collect();
             let mut line: Vec<u16> = format!("\"{}\" {name} --exact --nocapture\0", std::env::current_exe().unwrap().display()).encode_utf16().collect();
@@ -347,20 +358,29 @@ pub mod tests {
         }
     }
 
-    /// The station of this process, which is never the one with the screen and the user.
+    pub(crate) fn interactive() -> bool {
+        station_name().eq_ignore_ascii_case("winsta0")
+    }
+
+    fn assert_private_station() {
+        let outside = std::env::var("ORCHARD_PARENT_STATION").unwrap();
+        let name = station_name();
+        assert!(!name.eq_ignore_ascii_case("winsta0") && !name.eq_ignore_ascii_case(&outside),
+            "refusing to access a shared clipboard");
+    }
+
     fn station_name() -> String {
         use windows::Win32::System::StationsAndDesktops::*;
         let mut told = [0u16; 128];
         unsafe { GetUserObjectInformationW(HANDLE(GetProcessWindowStation().unwrap().0), UOI_NAME, Some(told.as_mut_ptr().cast()), size_of_val(&told) as u32, None) }.unwrap();
         let name = String::from_utf16_lossy(&told[..told.iter().position(|c| *c == 0).unwrap()]);
-        assert!(!name.is_empty() && !name.eq_ignore_ascii_case("winsta0"), "{name}");
+        assert!(!name.is_empty());
         name
     }
 
     fn copy_things() {
-        // Before anything is touched: this is really another clipboard.
-        let (outside, number) = (std::env::var("ORCHARD_TEST_NUMBER").unwrap(), unsafe { GetClipboardSequenceNumber() });
-        assert!(number.to_string() != outside, "{} has the clipboard of the user", station_name());
+        // Two empty clipboards can have identical sequence numbers. Verify isolation by station.
+        assert_private_station();
         let own = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None) }.unwrap().0 as isize;
         let clips = Clips::start().unwrap();
         let mut seen = 0;

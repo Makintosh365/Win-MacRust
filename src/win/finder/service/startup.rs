@@ -108,6 +108,9 @@ mod tests {
         let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         let dir = std::env::temp_dir().join(format!("orchard-login-{} Папка", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
+        // Windows runners often spell TEMP with an 8.3 alias. A shell link returns
+        // the expanded path, as does the application's current_exe at startup.
+        let dir = plain(&dir.canonicalize().unwrap());
         let link = dir.join(NAME);
         let program = dir.join("новый Finder.exe");
         std::fs::write(&program, b"test").unwrap();

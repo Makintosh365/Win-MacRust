@@ -1204,7 +1204,14 @@ impl Keeper {
         self.shooting.retain(|s| s.0 != id);
         // Orchard's own buttons lie on the window and are on no photograph of it.
         let picture = shot.and_then(|s| corner::with_stamp(id, |stamp| self.card.painter.finish(&s.texture, &s.part, stamp))).ok();
-        if let (Some(p), Some(s)) = (picture, self.sheets.iter_mut().find(|s| s.id == id)) {
+        if let Some(p) = picture {
+            self.keep_picture(id, p);
+        }
+        self.load_cameras();
+    }
+
+    fn keep_picture(&mut self, id: isize, p: Picture) {
+        if let Some(s) = self.sheets.iter_mut().find(|s| s.id == id) {
             s.full = Some((p, Instant::now()));
             self.dirty |= s.is_down();
             if s.real == Real::There || s.is_down() {
@@ -1212,7 +1219,6 @@ impl Keeper {
                 self.tidy_at.get_or_insert(Instant::now() + LINGER);
             }
         }
-        self.load_cameras();
     }
 
     /// The pointer comes: what will be needed when it clicks is made ready.
