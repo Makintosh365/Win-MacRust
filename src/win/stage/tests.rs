@@ -355,15 +355,22 @@ fn after_a_change_of_the_displays_a_window_comes_back_where_windows_has_it() {
 #[test]
 fn a_photograph_that_nobody_needs_does_not_stay() {
     let Some((own, mut k)) = begun(&[(300.0, 90.0, 420.0, 300.0)], "a") else { return };
-    // It is dragged a little and let go: nothing comes of it.
+    run(&mut k);
+    // Briefly drag the test window. Verify an actual request and reply, even
+    // on a desktop where Windows.Graphics.Capture cannot provide a frame.
     k.is_pulled(own.ids[0]);
     assert!(k.pull.is_some());
-    run(&mut k);
-    if !crate::win::clips::tests::interactive() && k.sheets[0].full.is_none() {
-        // Session zero has no desktop for Windows.Graphics.Capture. Still exercise
-        // the very same cache and expiry logic with a real, small D3D texture.
+    let (id, shot) = k.shots.recv_timeout(Duration::from_secs(6)).expect("the camera must reply");
+    assert_eq!(id, own.ids[0]);
+    let unavailable = shot.is_err();
+    k.develop(id, shot);
+    assert!(k.shooting.is_empty());
+    if unavailable {
+        assert!(k.sheets[0].full.is_none(), "a failed request must not populate the cache");
+        // The station name does not reveal whether the compositor can capture.
+        // Feed the cache a small D3D texture only on an explicit capture error.
         let picture = warp::Painter::upload(&k.card.painter.device, 4, 4, &[[48, 176, 64, 255]; 16]).unwrap();
-        k.keep_picture(own.ids[0], picture);
+        k.keep_picture(id, picture);
     }
     assert!(k.sheets[0].full.is_some() && k.tidy_at.is_some_and(|t| t <= Instant::now() + LINGER));
     k.tidy_at = Some(Instant::now());

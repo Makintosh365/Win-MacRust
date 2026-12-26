@@ -358,7 +358,7 @@ pub mod tests {
         }
     }
 
-    pub(crate) fn interactive() -> bool {
+    fn interactive() -> bool {
         station_name().eq_ignore_ascii_case("winsta0")
     }
 
